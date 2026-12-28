@@ -51,6 +51,7 @@
   "build": {
     "appId": "com.openvidhub.desktop",
     "productName": "Open VidHub",
+    "npmRebuild": false,
     "directories": {
       "output": "release"
     },
@@ -61,21 +62,47 @@
     ],
     "win": {
       "target": [
-        "nsis",
-        "portable"
-      ]
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        },
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ],
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "artifactName": "Open-VidHub-${version}-Setup-x64.${ext}"
+    },
+    "portable": {
+      "artifactName": "Open-VidHub-${version}-Portable-x64.${ext}"
     },
     "mac": {
       "target": [
-        "dmg"
+        {
+          "target": "dmg",
+          "arch": ["arm64", "x64"]
+        }
       ],
-      "category": "public.app-category.video"
+      "category": "public.app-category.video",
+      "identity": null,
+      "artifactName": "Open-VidHub-${version}-mac-${arch}.${ext}"
     },
     "linux": {
       "target": [
-        "AppImage"
+        {
+          "target": "AppImage",
+          "arch": ["x64"]
+        }
       ],
-      "category": "AudioVideo"
+      "category": "AudioVideo",
+      "artifactName": "Open-VidHub-${version}-linux-${arch}.${ext}"
     }
   }
 }
