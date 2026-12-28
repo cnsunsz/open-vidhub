@@ -4,7 +4,10 @@ import { parseMediaFilename } from '../src/main/metadata/filename-parser';
 import { parseNfoXml } from '../src/main/metadata/nfo-parser';
 import { buildMpvArgs } from '../src/main/mpv-launcher';
 import { parsePropfindXml } from '../src/main/providers/webdav';
+import { DEFAULT_SETTINGS } from '../src/main/store';
 import { resolveFinalRedirectUrl } from '../src/main/stream-proxy';
+import { decryptSyncPayload, encryptSyncPayload } from '../src/main/sync/crypto';
+import { mergeSnapshotIntoState, type SyncSnapshotPayload } from '../src/main/sync/sync-manager';
 import { convertAssToVtt, convertSrtToVtt } from '../src/shared/video-utils';
 
 describe('parseMediaFilename', () => {
@@ -192,5 +195,75 @@ describe('buildMpvArgs (high-decode & embedded compatibility)', () => {
     expect(args).toContain('--vo=gpu');
     expect(args).toContain('--target-colorspace-hint=no');
     expect(args).toContain('--gamut-mapping-mode=perceptual');
+  });
+});
+
+describe('multi-device E2E encrypted sync', () => {
+  it('encrypts and decrypts account payload with AES-256-GCM and rejects wrong passphrase', () => {
+    const sample = {
+      sources: [{ id: 's1', name: '光鸭', type: 'guangya', token: 'secret-token-123' }],
+      progress: { m1: { positionSec: 420, durationSec: 3600 } },
+    };
+
+    const envelope = encryptSyncPayload(sample, 'my-strong-pass');
+    expect(envelope.format).toBe('open-vidhub-sync-v1');
+    expect(envelope.ciphertext).not.toContain('secret-token-123');
+
+    const decoded = decryptSyncPayload<typeof sample>(envelope, 'my-strong-pass');
+    expect(decoded).toEqual(sample);
+
+    expect(() => decryptSyncPayload(envelope, 'wrong-pass')).toThrow();
+  });
+
+  it('merges cloud accounts & newest watch progress while keeping device-local mpvPath & local folders', () => {
+    const localState = {
+      sources: [
+        {
+          id: 'local-1',
+          name: '本机电影盘',
+          type: 'local' as const,
+          config: { rootPath: 'D:\\Movies' },
+          createdAt: 100,
+        },
+      ],
+      progress: {
+        m1: { mediaId: 'm1', positionSec: 100, durationSec: 1000, completed: false, updatedAt: 1000 },
+        m2: { mediaId: 'm2', positionSec: 500, durationSec: 1000, completed: false, updatedAt: 5000 },
+      },
+      settings: {
+        ...DEFAULT_SETTINGS,
+        mpvPath: 'D:\\tools\\mpv\\mpv.exe',
+      },
+    };
+
+    const remoteSnapshot: SyncSnapshotPayload = {
+      schemaVersion: 1,
+      exportedAt: 6000,
+      sources: [
+        {
+          id: 'gy-1',
+          name: '光鸭主账号',
+          type: 'guangya',
+          config: { accessToken: 'tok', refreshToken: 'ref', deviceId: 'dev-1' },
+          createdAt: 200,
+        },
+      ],
+      sharedSettings: {
+        tmdbApiKey: 'user-tmdb-key',
+        mpvHdrMode: 'sdr-tonemap',
+      },
+      progress: {
+        m1: { mediaId: 'm1', positionSec: 600, durationSec: 1000, completed: false, updatedAt: 4000 }, // newer -> wins
+        m2: { mediaId: 'm2', positionSec: 200, durationSec: 1000, completed: false, updatedAt: 2000 }, // older -> ignored
+      },
+    };
+
+    const merged = mergeSnapshotIntoState(localState, remoteSnapshot);
+    expect(merged.sources.map((s) => s.id).sort()).toEqual(['gy-1', 'local-1']);
+    expect(merged.progress.m1.positionSec).toBe(600);
+    expect(merged.progress.m2.positionSec).toBe(500);
+    expect(merged.settings.tmdbApiKey).toBe('user-tmdb-key');
+    expect(merged.settings.mpvHdrMode).toBe('sdr-tonemap');
+    expect(merged.settings.mpvPath).toBe('D:\\tools\\mpv\\mpv.exe');
   });
 });

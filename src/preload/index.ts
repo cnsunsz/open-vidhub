@@ -41,6 +41,12 @@ const api: VidHubApi = {
   saveSettings: (patch) => ipcRenderer.invoke('settings:save', patch),
   clearPosterCache: () => ipcRenderer.invoke('settings:clear-poster-cache'),
 
+  syncPush: (overrideConfig) => ipcRenderer.invoke('sync:push', overrideConfig),
+  syncPull: (overrideConfig) => ipcRenderer.invoke('sync:pull', overrideConfig),
+  syncTest: (config) => ipcRenderer.invoke('sync:test', config),
+  syncExportFile: (passphrase) => ipcRenderer.invoke('sync:export-file', passphrase),
+  syncImportFile: (passphrase) => ipcRenderer.invoke('sync:import-file', passphrase),
+
   onScanProgress: (cb: (event: ScanProgressEvent) => void) => {
     const listener = (_ev: Electron.IpcRendererEvent, data: ScanProgressEvent) => cb(data);
     ipcRenderer.on('scan:progress', listener);

@@ -215,6 +215,38 @@ export type MpvControlCommand =
   | { type: 'set-audio-track'; id: number | 'no' }
   | { type: 'set-sub-track'; id: number | 'no' };
 
+export type SyncBackendType = 'none' | 'webdav' | 'gist';
+
+export interface SyncConfig {
+  backend: SyncBackendType;
+  /** Passphrase used for client-side AES-256-GCM end-to-end encryption */
+  passphrase: string;
+  autoSyncOnStartup: boolean;
+  autoPushOnChange: boolean;
+  includeProgress: boolean;
+  // WebDAV backend fields (supports 123Pan WebDAV, Jianguoyun, NAS, AList)
+  webdavUrl?: string;
+  webdavUsername?: string;
+  webdavPassword?: string;
+  webdavRemotePath?: string;
+  // GitHub Secret Gist backend fields
+  githubToken?: string;
+  gistId?: string;
+  // Status metadata
+  lastSyncedAt?: number;
+  lastSyncDirection?: 'push' | 'pull' | 'merge';
+  lastSyncMessage?: string;
+}
+
+export interface SyncOperationResult {
+  ok: boolean;
+  message: string;
+  sourcesCount?: number;
+  progressCount?: number;
+  updatedAt?: number;
+  gistId?: string;
+}
+
 export interface AppSettings {
   posterPriority: PosterProviderName[];
   tmdbApiKey: string;
@@ -231,6 +263,7 @@ export interface AppSettings {
   mpvHwdec: MpvHwdecMode;
   mpvHdrMode: MpvHdrMode;
   autoScrapeOnScan: boolean;
+  sync?: SyncConfig;
 }
 
 export interface GuangyaQrLoginSession {
@@ -327,6 +360,13 @@ export interface VidHubApi {
   getSettings: () => Promise<AppSettings>;
   saveSettings: (patch: Partial<AppSettings>) => Promise<AppSettings>;
   clearPosterCache: () => Promise<void>;
+
+  // Multi-device encrypted account & progress sync
+  syncPush: (overrideConfig?: SyncConfig) => Promise<SyncOperationResult>;
+  syncPull: (overrideConfig?: SyncConfig) => Promise<SyncOperationResult>;
+  syncTest: (config: SyncConfig) => Promise<SyncOperationResult>;
+  syncExportFile: (passphrase: string) => Promise<SyncOperationResult>;
+  syncImportFile: (passphrase: string) => Promise<SyncOperationResult>;
 
   // Events
   onScanProgress: (cb: (event: ScanProgressEvent) => void) => () => void;

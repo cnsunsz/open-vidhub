@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Cloud,
+  CloudCog,
   Film,
   FolderOpen,
   HardDrive,
@@ -32,9 +33,10 @@ import { MediaDetailModal } from './components/MediaDetailModal';
 import { PosterCard } from './components/PosterCard';
 import { SettingsView } from './components/SettingsView';
 import { SourceBrowserModal } from './components/SourceBrowserModal';
+import { SyncView } from './components/SyncView';
 import { VideoPlayerModal } from './components/VideoPlayerModal';
 
-type NavTab = 'home' | 'library' | 'sources' | 'settings';
+type NavTab = 'home' | 'library' | 'sources' | 'sync' | 'settings';
 
 interface MediaGroup {
   key: string;
@@ -245,6 +247,7 @@ export const App: React.FC = () => {
             { id: 'home' as const, label: '海报墙主页', icon: Home },
             { id: 'library' as const, label: '全部媒体库', icon: Library },
             { id: 'sources' as const, label: '云盘与文件源', icon: Cloud },
+            { id: 'sync' as const, label: '多端账户同步', icon: CloudCog },
             { id: 'settings' as const, label: '偏好设置', icon: Settings },
           ].map((entry) => {
             const Icon = entry.icon;
@@ -336,7 +339,7 @@ export const App: React.FC = () => {
       {/* Main Content */}
       <main className="relative flex flex-1 flex-col overflow-hidden">
         {/* Top Search & Action Bar */}
-        {nav !== 'settings' && (
+        {nav !== 'settings' && nav !== 'sync' && (
           <header className="flex h-16 shrink-0 items-center justify-between border-b border-white/5 bg-[#090b10]/80 px-7 backdrop-blur-md">
             <div className="relative w-80">
               <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-zinc-500" />
@@ -638,6 +641,9 @@ export const App: React.FC = () => {
               )}
             </div>
           )}
+
+          {/* SYNC VIEW */}
+          {nav === 'sync' && <SyncView sources={sources} onDataSynced={refreshAll} />}
 
           {/* SETTINGS VIEW */}
           {nav === 'settings' && <SettingsView />}

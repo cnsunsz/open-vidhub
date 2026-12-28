@@ -12,6 +12,7 @@ import type {
   SourceConfig,
   SourceType,
   SubtitleTrack,
+  SyncConfig,
   ViewportBounds,
   WatchProgress,
 } from '../shared/types';
@@ -24,6 +25,7 @@ import { cancelGuangyaQrLogin, pollGuangyaQrLogin, startGuangyaQrLogin } from '.
 import { LibraryScanner } from './scanner';
 import { AppStore } from './store';
 import { resolveFinalRedirectUrl, StreamProxyServer } from './stream-proxy';
+import { SyncManager } from './sync/sync-manager';
 
 let mainWindow: BrowserWindow | null = null;
 let store: AppStore;
@@ -31,6 +33,7 @@ let proxyServer: StreamProxyServer;
 let metadataManager: MetadataManager;
 let scanner: LibraryScanner;
 let embeddedMpv: EmbeddedMpvManager;
+let syncManager: SyncManager;
 
 const isDev = Boolean(process.env.VITE_DEV_SERVER_URL) || !app.isPackaged;
 
@@ -180,6 +183,7 @@ async function saveAndSyncProgress(
     updatedAt: Date.now(),
   };
   await store.setProgress(record);
+  syncManager?.scheduleAutoPush();
 
   const item = store.getItem(mediaId);
   if (item) {
@@ -208,7 +212,9 @@ function registerIpcHandlers(): void {
         config: input.config,
         createdAt: Date.now(),
       };
-      return store.upsertSource(source);
+      const saved = await store.upsertSource(source);
+      syncManager.scheduleAutoPush();
+      return saved;
     },
   );
 
@@ -222,11 +228,16 @@ function registerIpcHandlers(): void {
         name: patch.name !== undefined ? patch.name.trim() : existing.name,
         config: patch.config !== undefined ? patch.config : existing.config,
       };
-      return store.upsertSource(updated);
+      const saved = await store.upsertSource(updated);
+      syncManager.scheduleAutoPush();
+      return saved;
     },
   );
 
-  ipcMain.handle('sources:delete', (_ev, id: string) => store.deleteSource(id));
+  ipcMain.handle('sources:delete', async (_ev, id: string) => {
+    await store.deleteSource(id);
+    syncManager.scheduleAutoPush();
+  });
 
   ipcMain.handle('sources:test', async (_ev, input: { type: SourceType; config: SourceConfig }) => {
     const provider = getProvider(input.type);
@@ -437,8 +448,43 @@ function registerIpcHandlers(): void {
 
   // Settings
   ipcMain.handle('settings:get', () => store.getSettings());
-  ipcMain.handle('settings:save', (_ev, patch: Partial<AppSettings>) => store.saveSettings(patch));
+  ipcMain.handle('settings:save', async (_ev, patch: Partial<AppSettings>) => {
+    const saved = await store.saveSettings(patch);
+    syncManager.scheduleAutoPush();
+    return saved;
+  });
   ipcMain.handle('settings:clear-poster-cache', () => proxyServer.clearImageCache());
+
+  // Multi-device encrypted sync
+  ipcMain.handle('sync:push', (_ev, overrideConfig?: SyncConfig) => syncManager.push(overrideConfig));
+  ipcMain.handle('sync:pull', (_ev, overrideConfig?: SyncConfig) => syncManager.pull(overrideConfig));
+  ipcMain.handle('sync:test', (_ev, config: SyncConfig) => syncManager.testConnection(config));
+
+  ipcMain.handle('sync:export-file', async (_ev, passphrase: string) => {
+    if (!mainWindow) return { ok: false, message: '窗口未就绪' };
+    const res = await dialog.showSaveDialog(mainWindow, {
+      title: '导出 Open VidHub 加密同步配置包',
+      defaultPath: 'open-vidhub-accounts.ovhsync',
+      filters: [{ name: 'Open VidHub Sync File', extensions: ['ovhsync', 'json'] }],
+    });
+    if (res.canceled || !res.filePath) {
+      return { ok: false, message: '已取消导出' };
+    }
+    return syncManager.exportToFile(res.filePath, passphrase);
+  });
+
+  ipcMain.handle('sync:import-file', async (_ev, passphrase: string) => {
+    if (!mainWindow) return { ok: false, message: '窗口未就绪' };
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: '导入 Open VidHub 加密同步配置包',
+      properties: ['openFile'],
+      filters: [{ name: 'Open VidHub Sync File', extensions: ['ovhsync', 'json'] }],
+    });
+    if (res.canceled || !res.filePaths[0]) {
+      return { ok: false, message: '已取消导入' };
+    }
+    return syncManager.importFromFile(res.filePaths[0], passphrase);
+  });
 }
 
 app.whenReady().then(async () => {
@@ -463,8 +509,13 @@ app.whenReady().then(async () => {
     },
   );
 
+  syncManager = new SyncManager(store);
+
   registerIpcHandlers();
   await createWindow();
+
+  // Silently sync from cloud on startup if configured
+  syncManager.autoSyncOnStartup().catch(() => {});
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {

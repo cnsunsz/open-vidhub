@@ -1,7 +1,7 @@
 {
   "name": "open-vidhub",
   "productName": "Open VidHub",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Open-source desktop video player & media library inspired by VidHub — supports Guangya Drive, 123Pan WebDAV, Emby, and China-friendly poster scraping.",
   "main": "dist-electron/main/index.js",
   "author": "cnsunsz",
