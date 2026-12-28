@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   Check,
+  Copy,
   ExternalLink,
   Film,
   Loader2,
@@ -39,6 +40,18 @@ export const MediaDetailModal: React.FC<MediaDetailModalProps> = ({
   const [searching, setSearching] = useState(false);
   const [candidates, setCandidates] = useState<MetadataSearchCandidate[]>([]);
   const [applyingId, setApplyingId] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const handleCopyDirectLink = async (item: MediaItem) => {
+    try {
+      const res = await window.vidhub.getDirectLink(item.id);
+      await navigator.clipboard.writeText(res.url);
+      setCopiedId(item.id);
+      window.setTimeout(() => setCopiedId((cur) => (cur === item.id ? null : cur)), 2200);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
 
   const sortedEpisodes = [...episodes].sort((a, b) => {
     const sa = a.metadata.season ?? 1;
@@ -171,7 +184,20 @@ export const MediaDetailModal: React.FC<MediaDetailModalProps> = ({
                   className="flex items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-sm font-medium text-white hover:bg-white/15 cursor-pointer"
                 >
                   <ExternalLink className="h-4 w-4" />
-                  mpv 播放
+                  mpv 直链播放
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleCopyDirectLink(sortedEpisodes[0])}
+                  className="flex items-center gap-1.5 rounded-xl bg-white/5 px-3.5 py-2.5 text-xs font-medium text-cyan-200 hover:bg-white/10 cursor-pointer"
+                  title="复制 CDN 直链到剪贴板（可粘贴至 PotPlayer / IINA / mpv）"
+                >
+                  {copiedId === sortedEpisodes[0].id ? (
+                    <Check className="h-3.5 w-3.5 text-emerald-400" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" />
+                  )}
+                  {copiedId === sortedEpisodes[0].id ? '已复制直链' : '复制直链'}
                 </button>
                 <button
                   type="button"
@@ -344,9 +370,21 @@ export const MediaDetailModal: React.FC<MediaDetailModalProps> = ({
                         type="button"
                         onClick={() => onPlayMpv(ep)}
                         className="rounded-lg bg-white/10 px-2.5 py-1.5 text-xs text-zinc-200 hover:bg-white/20 cursor-pointer"
-                        title="使用 mpv 播放"
+                        title="使用 mpv 零代理直链播放"
                       >
                         mpv
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyDirectLink(ep)}
+                        className="rounded-lg bg-white/5 p-1.5 text-zinc-300 hover:bg-white/15 hover:text-cyan-200 cursor-pointer"
+                        title="复制直链"
+                      >
+                        {copiedId === ep.id ? (
+                          <Check className="h-3.5 w-3.5 text-emerald-400" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
                       </button>
                     </div>
                   </div>

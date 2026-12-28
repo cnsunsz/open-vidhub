@@ -4,6 +4,7 @@ import {
   Cloud,
   FolderOpen,
   HardDrive,
+  Link2,
   Loader2,
   QrCode,
   RefreshCw,
@@ -15,6 +16,7 @@ import type {
   GuangyaQrLoginSession,
   GuangyaSourceConfig,
   LocalSourceConfig,
+  Pan123SourceConfig,
   SourceConfig,
   SourceType,
   WebDavSourceConfig,
@@ -36,6 +38,12 @@ export const AddSourceModal: React.FC<AddSourceModalProps> = ({ onClose, onAdded
   const [guangyaCreds, setGuangyaCreds] = useState<GuangyaSourceConfig | null>(null);
   const [guangyaAllVideos, setGuangyaAllVideos] = useState(true);
   const pollTimerRef = useRef<number | null>(null);
+
+  // 123Pan Open Platform API state
+  const [pan123ClientId, setPan123ClientId] = useState('');
+  const [pan123ClientSecret, setPan123ClientSecret] = useState('');
+  const [pan123RootId, setPan123RootId] = useState('0');
+  const [pan123LinkMode, setPan123LinkMode] = useState<'download' | 'direct_link'>('download');
 
   // WebDAV (123Pan preset default)
   const [davPreset, setDavPreset] = useState<'123pan' | 'alist' | 'synology' | 'custom'>('123pan');
@@ -67,6 +75,7 @@ export const AddSourceModal: React.FC<AddSourceModalProps> = ({ onClose, onAdded
     setTab(next);
     setStatusMsg(null);
     if (next === 'guangya') setName('我的光鸭云盘');
+    else if (next === 'pan123') setName('123云盘 OpenAPI');
     else if (next === 'webdav') setName('123云盘 WebDAV');
     else if (next === 'emby') setName('我的 Emby');
     else setName('本地影视目录');
@@ -128,6 +137,15 @@ export const AddSourceModal: React.FC<AddSourceModalProps> = ({ onClose, onAdded
     if (tab === 'guangya') {
       if (!guangyaCreds) throw new Error('请先点击「获取光鸭登录二维码」并扫码完成授权');
       return { ...guangyaCreds, useAllVideosMode: guangyaAllVideos };
+    }
+    if (tab === 'pan123') {
+      const cfg: Pan123SourceConfig = {
+        clientID: pan123ClientId.trim(),
+        clientSecret: pan123ClientSecret.trim(),
+        rootFolderId: pan123RootId.trim() || '0',
+        linkMode: pan123LinkMode,
+      };
+      return cfg;
     }
     if (tab === 'webdav') {
       const cfg: WebDavSourceConfig = {
@@ -219,11 +237,12 @@ export const AddSourceModal: React.FC<AddSourceModalProps> = ({ onClose, onAdded
         </div>
 
         {/* Source type tabs */}
-        <div className="grid grid-cols-4 gap-2 border-b border-white/10 bg-black/20 p-3">
+        <div className="grid grid-cols-5 gap-1.5 border-b border-white/10 bg-black/20 p-3">
           {[
             { id: 'guangya' as const, label: '光鸭云盘', icon: Cloud },
-            { id: 'webdav' as const, label: '123 / WebDAV', icon: HardDrive },
-            { id: 'emby' as const, label: 'Emby / Jellyfin', icon: Server },
+            { id: 'pan123' as const, label: '123 OpenAPI', icon: Link2 },
+            { id: 'webdav' as const, label: '123 WebDAV', icon: HardDrive },
+            { id: 'emby' as const, label: 'Emby', icon: Server },
             { id: 'local' as const, label: '本地目录', icon: FolderOpen },
           ].map((item) => {
             const Icon = item.icon;
@@ -322,6 +341,58 @@ export const AddSourceModal: React.FC<AddSourceModalProps> = ({ onClose, onAdded
                 />
                 扫描时直接拉取「全盘视频」（速度快，免逐层遍历目录）
               </label>
+            </div>
+          )}
+
+          {tab === 'pan123' && (
+            <div className="space-y-3.5">
+              <div className="rounded-xl border border-cyan-500/20 bg-cyan-500/10 p-3.5 text-xs text-cyan-200 leading-relaxed">
+                通过 123云盘官方开放平台（<code>open-api.123pan.com</code>）接入，支持自动刷新 AccessToken 与直接获取 CDN 播放直链。
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs text-zinc-400">Client ID</label>
+                <input
+                  value={pan123ClientId}
+                  onChange={(e) => setPan123ClientId(e.target.value)}
+                  className="w-full rounded-xl border border-white/10 bg-black/30 px-3.5 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                  placeholder="在 123云盘开放平台申请的 clientID"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs text-zinc-400">Client Secret</label>
+                <input
+                  type="password"
+                  value={pan123ClientSecret}
+                  onChange={(e) => setPan123ClientSecret(e.target.value)}
+                  className="w-full rounded-xl border border-white/10 bg-black/30 px-3.5 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                  placeholder="对应应用的 clientSecret"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">起始目录 ID（根目录为 0）</label>
+                  <input
+                    value={pan123RootId}
+                    onChange={(e) => setPan123RootId(e.target.value)}
+                    className="w-full rounded-xl border border-white/10 bg-black/30 px-3.5 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                    placeholder="0"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">直链模式</label>
+                  <select
+                    value={pan123LinkMode}
+                    onChange={(e) => setPan123LinkMode(e.target.value as 'download' | 'direct_link')}
+                    className="w-full rounded-xl border border-white/10 bg-[#0d1018] px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                  >
+                    <option value="download">个人下载直链（推荐，免直链空间计费）</option>
+                    <option value="direct_link">直链空间链接（需开通直链空间）</option>
+                  </select>
+                </div>
+              </div>
             </div>
           )}
 

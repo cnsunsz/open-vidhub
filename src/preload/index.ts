@@ -26,6 +26,7 @@ const api: VidHubApi = {
   applyMetadataCandidate: (mediaId, candidate) => ipcRenderer.invoke('metadata:apply', mediaId, candidate),
 
   preparePlayback: (mediaId) => ipcRenderer.invoke('playback:prepare', mediaId),
+  getDirectLink: (mediaId) => ipcRenderer.invoke('playback:direct-link', mediaId),
   launchMpv: (mediaId) => ipcRenderer.invoke('playback:launch-mpv', mediaId),
   detectMpv: () => ipcRenderer.invoke('playback:detect-mpv'),
   updateProgress: (mediaId, positionSec, durationSec) =>

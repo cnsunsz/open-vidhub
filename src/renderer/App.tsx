@@ -6,6 +6,7 @@ import {
   HardDrive,
   Home,
   Library,
+  Link2,
   Loader2,
   Play,
   Plus,
@@ -66,6 +67,7 @@ function groupMediaItems(items: MediaItem[]): MediaGroup[] {
 
 const SOURCE_ICON: Record<SourceType, React.FC<{ className?: string }>> = {
   guangya: Cloud,
+  pan123: Link2,
   webdav: HardDrive,
   emby: Server,
   local: FolderOpen,
@@ -73,6 +75,7 @@ const SOURCE_ICON: Record<SourceType, React.FC<{ className?: string }>> = {
 
 const SOURCE_LABEL: Record<SourceType, string> = {
   guangya: '光鸭云盘',
+  pan123: '123云盘 OpenAPI',
   webdav: '123 / WebDAV',
   emby: 'Emby / Jellyfin',
   local: '本地目录',

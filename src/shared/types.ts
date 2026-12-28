@@ -1,4 +1,4 @@
-export type SourceType = 'guangya' | 'webdav' | 'emby' | 'local';
+export type SourceType = 'guangya' | 'pan123' | 'webdav' | 'emby' | 'local';
 
 export type MediaType = 'movie' | 'tv' | 'unknown';
 
@@ -11,6 +11,16 @@ export interface GuangyaSourceConfig {
   deviceId: string;
   rootFolderId?: string;
   useAllVideosMode?: boolean;
+}
+
+export interface Pan123SourceConfig {
+  clientID: string;
+  clientSecret: string;
+  accessToken?: string;
+  expiredAt?: number;
+  rootFolderId?: string;
+  /** 'download' uses /api/v1/file/download_info (recommended); 'direct_link' uses /api/v1/direct-link/url */
+  linkMode?: 'download' | 'direct_link';
 }
 
 export interface WebDavSourceConfig {
@@ -36,6 +46,7 @@ export interface LocalSourceConfig {
 
 export type SourceConfig =
   | GuangyaSourceConfig
+  | Pan123SourceConfig
   | WebDavSourceConfig
   | EmbySourceConfig
   | LocalSourceConfig;
@@ -138,6 +149,8 @@ export interface PlaybackSession {
   mediaId: string;
   streamUrl: string;
   directUrl?: string;
+  directHeaders?: Record<string, string>;
+  localFilePath?: string;
   mimeType?: string;
   subtitles: SubtitleTrack[];
   resumePositionSec: number;
@@ -237,6 +250,7 @@ export interface VidHubApi {
 
   // Playback
   preparePlayback: (mediaId: string) => Promise<PlaybackSession>;
+  getDirectLink: (mediaId: string) => Promise<{ url: string; headers?: Record<string, string>; isLocal?: boolean }>;
   launchMpv: (mediaId: string) => Promise<{ ok: boolean; message: string }>;
   detectMpv: () => Promise<{ found: boolean; path?: string; version?: string }>;
   updateProgress: (mediaId: string, positionSec: number, durationSec: number) => Promise<WatchProgress>;

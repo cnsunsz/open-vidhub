@@ -3,6 +3,8 @@ import Hls from 'hls.js';
 import {
   AlertTriangle,
   ArrowLeft,
+  Check,
+  Copy,
   ExternalLink,
   Maximize,
   Minimize,
@@ -47,6 +49,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const [activeSubId, setActiveSubId] = useState<string>(session.subtitles[0]?.id || 'off');
   const [showSubMenu, setShowSubMenu] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
 
   // Initialize video / HLS source
   useEffect(() => {
@@ -252,14 +255,35 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={onSwitchToMpv}
-          className="flex items-center gap-2 rounded-lg border border-indigo-400/40 bg-indigo-500/20 px-3.5 py-2 text-xs font-medium text-indigo-200 hover:bg-indigo-500/35 backdrop-blur-md cursor-pointer"
-        >
-          <ExternalLink className="h-3.5 w-3.5" />
-          使用 mpv 高阶内核播放
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          {session.directUrl && (
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard
+                  .writeText(session.directUrl!)
+                  .then(() => {
+                    setCopiedLink(true);
+                    window.setTimeout(() => setCopiedLink(false), 2000);
+                  })
+                  .catch(() => {});
+              }}
+              className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-3 py-2 text-xs font-medium text-zinc-100 hover:bg-white/20 backdrop-blur-md cursor-pointer"
+              title="复制最终 CDN 直链"
+            >
+              {copiedLink ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+              {copiedLink ? '已复制直链' : '复制直链'}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onSwitchToMpv}
+            className="flex items-center gap-2 rounded-lg border border-indigo-400/40 bg-indigo-500/20 px-3.5 py-2 text-xs font-medium text-indigo-200 hover:bg-indigo-500/35 backdrop-blur-md cursor-pointer"
+          >
+            <ExternalLink className="h-3.5 w-3.5" />
+            使用 mpv 直链播放
+          </button>
+        </div>
       </div>
 
       {/* Unsupported codec / error prompt */}

@@ -55,7 +55,9 @@ export async function detectMpvBinary(configuredPath?: string): Promise<{
 
 export interface LaunchMpvOptions {
   mpvBin: string;
+  /** Preferred zero-proxy target: local file path or resolved final CDN direct URL */
   streamUrl: string;
+  headers?: Record<string, string>;
   title: string;
   resumePositionSec: number;
   subtitles: SubtitleTrack[];
@@ -80,6 +82,20 @@ export function launchMpvPlayer(opts: LaunchMpvOptions): void {
 
   if (opts.resumePositionSec > 5) {
     args.push(`--start=${Math.floor(opts.resumePositionSec)}`);
+  }
+
+  if (opts.headers && /^https?:\/\//i.test(opts.streamUrl)) {
+    const headerPairs: string[] = [];
+    for (const [k, v] of Object.entries(opts.headers)) {
+      if (k.toLowerCase() === 'user-agent') {
+        args.push(`--user-agent=${v}`);
+      } else {
+        headerPairs.push(`${k}: ${v}`);
+      }
+    }
+    if (headerPairs.length > 0) {
+      args.push(`--http-header-fields=${headerPairs.join(',')}`);
+    }
   }
 
   for (const sub of opts.subtitles) {

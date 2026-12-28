@@ -1,7 +1,9 @@
+import http from 'node:http';
 import { describe, expect, it } from 'vitest';
 import { parseMediaFilename } from '../src/main/metadata/filename-parser';
 import { parseNfoXml } from '../src/main/metadata/nfo-parser';
 import { parsePropfindXml } from '../src/main/providers/webdav';
+import { resolveFinalRedirectUrl } from '../src/main/stream-proxy';
 import { convertAssToVtt, convertSrtToVtt } from '../src/shared/video-utils';
 
 describe('parseMediaFilename', () => {
@@ -109,5 +111,44 @@ describe('subtitle converters', () => {
     const vtt = convertAssToVtt(ass);
     expect(vtt).toContain('00:01:02.340 --> 00:01:05.670');
     expect(vtt).toContain('第一行\n第二行');
+  });
+});
+
+describe('resolveFinalRedirectUrl (302 CDN direct-link resolution)', () => {
+  it('follows cross-origin 302 redirect and strips Authorization header on final CDN', async () => {
+    let cdnSawAuth: string | undefined;
+
+    const cdnServer = http.createServer((req, res) => {
+      cdnSawAuth = req.headers.authorization;
+      res.statusCode = 206;
+      res.setHeader('Content-Range', 'bytes 0-0/10');
+      res.end('x');
+    });
+
+    const originServer = http.createServer((_req, res) => {
+      const cdnPort = (cdnServer.address() as { port: number }).port;
+      res.statusCode = 302;
+      res.setHeader('Location', `http://127.0.0.1:${cdnPort}/cdn/movie.mkv?sig=abc`);
+      res.end();
+    });
+
+    await new Promise<void>((r) => cdnServer.listen(0, '127.0.0.1', r));
+    await new Promise<void>((r) => originServer.listen(0, '127.0.0.1', r));
+
+    try {
+      const originPort = (originServer.address() as { port: number }).port;
+      const cdnPort = (cdnServer.address() as { port: number }).port;
+      const resolved = await resolveFinalRedirectUrl(`http://localhost:${originPort}/webdav/movie.mkv`, {
+        Authorization: 'Basic dXNlcjpwYXNz',
+      });
+
+      expect(resolved.redirected).toBe(true);
+      expect(resolved.url).toBe(`http://127.0.0.1:${cdnPort}/cdn/movie.mkv?sig=abc`);
+      expect(resolved.headers['Authorization']).toBeUndefined();
+      expect(cdnSawAuth).toBeUndefined();
+    } finally {
+      await new Promise<void>((r) => originServer.close(() => r()));
+      await new Promise<void>((r) => cdnServer.close(() => r()));
+    }
   });
 });

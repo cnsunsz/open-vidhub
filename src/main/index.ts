@@ -20,7 +20,7 @@ import { authenticateEmby } from './providers/emby';
 import { cancelGuangyaQrLogin, pollGuangyaQrLogin, startGuangyaQrLogin } from './providers/guangya';
 import { LibraryScanner } from './scanner';
 import { AppStore } from './store';
-import { StreamProxyServer } from './stream-proxy';
+import { resolveFinalRedirectUrl, StreamProxyServer } from './stream-proxy';
 
 let mainWindow: BrowserWindow | null = null;
 let store: AppStore;
@@ -88,12 +88,29 @@ async function preparePlaybackSession(mediaId: string): Promise<PlaybackSession>
     },
   });
 
+  let finalDirectUrl = resolved.url;
+  let finalDirectHeaders = resolved.headers;
+  let cachedFinal:
+    | { url: string; headers: Record<string, string>; redirected: boolean; expiresAt: number }
+    | undefined;
+
+  if (resolved.kind === 'remote' && resolved.url) {
+    const probed = await resolveFinalRedirectUrl(resolved.url, resolved.headers);
+    finalDirectUrl = probed.url;
+    finalDirectHeaders = probed.headers;
+    cachedFinal = {
+      ...probed,
+      expiresAt: Date.now() + 8 * 60 * 1000,
+    };
+  }
+
   const streamUrl = proxyServer.registerStream({
     kind: resolved.kind,
     url: resolved.url,
     filePath: resolved.filePath,
     headers: resolved.headers,
     mimeType: resolved.mimeType,
+    cachedFinal,
   });
 
   const subtitles: SubtitleTrack[] = [];
@@ -133,7 +150,9 @@ async function preparePlaybackSession(mediaId: string): Promise<PlaybackSession>
   return {
     mediaId,
     streamUrl,
-    directUrl: resolved.url,
+    directUrl: finalDirectUrl,
+    directHeaders: finalDirectHeaders,
+    localFilePath: resolved.kind === 'local' ? resolved.filePath : undefined,
     mimeType: resolved.mimeType,
     subtitles,
     resumePositionSec,
@@ -339,6 +358,18 @@ function registerIpcHandlers(): void {
   // Playback
   ipcMain.handle('playback:prepare', (_ev, mediaId: string) => preparePlaybackSession(mediaId));
 
+  ipcMain.handle('playback:direct-link', async (_ev, mediaId: string) => {
+    const session = await preparePlaybackSession(mediaId);
+    if (session.localFilePath) {
+      return { url: session.localFilePath, isLocal: true };
+    }
+    return {
+      url: session.directUrl || session.streamUrl,
+      headers: session.directHeaders,
+      isLocal: false,
+    };
+  });
+
   ipcMain.handle('playback:detect-mpv', () => detectMpvBinary(store.getSettings().mpvPath));
 
   ipcMain.handle('playback:launch-mpv', async (_ev, mediaId: string) => {
@@ -350,9 +381,13 @@ function registerIpcHandlers(): void {
       };
     }
     const session = await preparePlaybackSession(mediaId);
+    // Prefer zero-proxy direct target (local file or resolved final CDN URL) for 4K HDR streaming
+    const mpvTarget = session.localFilePath || session.directUrl || session.streamUrl;
+    const isDirectRemote = Boolean(!session.localFilePath && session.directUrl);
     launchMpvPlayer({
       mpvBin: detected.path,
-      streamUrl: session.streamUrl,
+      streamUrl: mpvTarget,
+      headers: isDirectRemote ? session.directHeaders : undefined,
       title: session.subtitle ? `${session.title} - ${session.subtitle}` : session.title,
       resumePositionSec: session.resumePositionSec,
       subtitles: session.subtitles,
@@ -360,7 +395,12 @@ function registerIpcHandlers(): void {
         saveAndSyncProgress(mediaId, pos, dur).catch(() => {});
       },
     });
-    return { ok: true, message: `已调用 mpv 播放 ${session.title}` };
+    return {
+      ok: true,
+      message: isDirectRemote
+        ? `已通过 CDN 直链调用 mpv 播放 ${session.title}`
+        : `已调用 mpv 播放 ${session.title}`,
+    };
   });
 
   ipcMain.handle(

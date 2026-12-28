@@ -4,6 +4,7 @@ import type { MediaItem, SourceType, WatchProgress } from '../../shared/types';
 
 const SOURCE_BADGES: Record<SourceType, { label: string; color: string }> = {
   guangya: { label: '光鸭', color: 'bg-amber-500/20 text-amber-300 border-amber-500/30' },
+  pan123: { label: '123直链', color: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/30' },
   webdav: { label: '123/DAV', color: 'bg-sky-500/20 text-sky-300 border-sky-500/30' },
   emby: { label: 'Emby', color: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' },
   local: { label: '本地', color: 'bg-zinc-500/25 text-zinc-200 border-zinc-400/30' },
