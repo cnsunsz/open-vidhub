@@ -354,7 +354,7 @@ export class SyncManager {
       }
 
       const now = Date.now();
-      const msg = `已加密上传 ${snapshot.sources.length} 个云盘/媒体账户与 ${Object.keys(snapshot.progress ?? {}).length} 条观看进度`;
+      const msg = `已加密上传 ${snapshot.sources.length} 个云盘/媒体账户（含所选目录）、完整偏好配置文件与 ${Object.keys(snapshot.progress ?? {}).length} 条观看进度`;
       await this.store.saveSettings({
         sync: {
           ...cfg,
@@ -452,7 +452,7 @@ export class SyncManager {
     }
 
     const now = Date.now();
-    const msg = `同步恢复成功：已导入 ${merged.importedSources} 个账户配置，合并 ${merged.mergedProgress} 条观看进度`;
+    const msg = `同步恢复成功：已导入 ${merged.importedSources} 个账户及挂载目录、同步应用配置文件，并合并 ${merged.mergedProgress} 条观看进度`;
     const nextSync: SyncConfig | undefined = updatedSyncCfg
       ? {
           ...updatedSyncCfg,

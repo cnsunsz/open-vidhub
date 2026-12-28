@@ -244,6 +244,32 @@ function registerIpcHandlers(): void {
     return provider.testConnection(input.config);
   });
 
+  ipcMain.handle(
+    'sources:browse-preview',
+    async (_ev, input: { type: SourceType; config: SourceConfig; folderIdOrPath?: string }) => {
+      const provider = getProvider(input.type);
+      const tempSource: MediaSource = {
+        id: 'preview',
+        name: 'preview',
+        type: input.type,
+        config: input.config,
+        createdAt: Date.now(),
+      };
+      // For Guangya preview, pass '' when folderIdOrPath is undefined so user browses real folders instead of '*'
+      const target =
+        input.folderIdOrPath !== undefined
+          ? input.folderIdOrPath
+          : input.type === 'guangya'
+            ? ''
+            : input.type === 'pan123'
+              ? '0'
+              : input.type === 'webdav'
+                ? '/'
+                : undefined;
+      return provider.listDirectory(tempSource, target);
+    },
+  );
+
   ipcMain.handle('sources:browse', async (_ev, sourceId: string, folderIdOrPath?: string) => {
     const source = store.getSource(sourceId);
     if (!source) throw new Error('媒体源不存在');

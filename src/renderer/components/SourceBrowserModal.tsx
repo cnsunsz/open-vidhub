@@ -1,20 +1,35 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, Film, Folder, Loader2, RefreshCw, X } from 'lucide-react';
-import type { MediaSource, RemoteEntry } from '../../shared/types';
+import { ArrowLeft, Check, Film, Folder, Loader2, RefreshCw, X } from 'lucide-react';
+import type {
+  EmbySourceConfig,
+  GuangyaSourceConfig,
+  LocalSourceConfig,
+  MediaSource,
+  Pan123SourceConfig,
+  RemoteEntry,
+  SourceConfig,
+  WebDavSourceConfig,
+} from '../../shared/types';
 import { formatBytes, isVideoFile } from '../../shared/video-utils';
 
 export interface SourceBrowserModalProps {
   source: MediaSource;
   onClose: () => void;
   onScanFolder: (sourceId: string, folderIdOrPath?: string) => void;
+  onDefaultFolderChanged?: () => void;
 }
 
 export const SourceBrowserModal: React.FC<SourceBrowserModalProps> = ({
   source,
   onClose,
   onScanFolder,
+  onDefaultFolderChanged,
 }) => {
-  const [stack, setStack] = useState<Array<{ id?: string; label: string }>>([{ label: source.name }]);
+  const initialRootId =
+    source.type === 'guangya' ? '' : source.type === 'pan123' ? '0' : source.type === 'webdav' ? '/' : undefined;
+  const [stack, setStack] = useState<Array<{ id?: string; label: string }>>([
+    { id: initialRootId, label: source.name },
+  ]);
   const [entries, setEntries] = useState<RemoteEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -63,6 +78,52 @@ export const SourceBrowserModal: React.FC<SourceBrowserModalProps> = ({
           <div className="flex items-center gap-2">
             <button
               type="button"
+              onClick={async () => {
+                const label = stack.length === 1 ? '根目录' : '/' + stack.slice(1).map((s) => s.label).join('/');
+                let nextConfig: SourceConfig = source.config;
+                if (source.type === 'guangya') {
+                  nextConfig = {
+                    ...(source.config as GuangyaSourceConfig),
+                    rootFolderId: current.id || '',
+                    rootFolderName: label,
+                    useAllVideosMode: !current.id,
+                  };
+                } else if (source.type === 'pan123') {
+                  nextConfig = {
+                    ...(source.config as Pan123SourceConfig),
+                    rootFolderId: current.id || '0',
+                    rootFolderName: label,
+                  };
+                } else if (source.type === 'webdav') {
+                  nextConfig = {
+                    ...(source.config as WebDavSourceConfig),
+                    basePath: current.id || '/',
+                  };
+                } else if (source.type === 'emby') {
+                  nextConfig = {
+                    ...(source.config as EmbySourceConfig),
+                    rootLibraryId: current.id || undefined,
+                    rootLibraryName: label,
+                  };
+                } else if (source.type === 'local' && current.id) {
+                  nextConfig = {
+                    ...(source.config as LocalSourceConfig),
+                    rootPath: current.id,
+                  };
+                }
+                await window.vidhub.updateSource(source.id, { config: nextConfig });
+                onDefaultFolderChanged?.();
+                onScanFolder(source.id, current.id);
+                onClose();
+              }}
+              className="flex items-center gap-1.5 rounded-xl bg-emerald-600/90 px-3 py-2 text-xs font-medium text-white hover:bg-emerald-500 cursor-pointer"
+              title="将当前目录保存为该源的默认挂载目录（并同步到其他设备）"
+            >
+              <Check className="h-3.5 w-3.5" />
+              设为挂载目录并扫描
+            </button>
+            <button
+              type="button"
               onClick={() => {
                 onScanFolder(source.id, current.id);
                 onClose();
@@ -70,7 +131,7 @@ export const SourceBrowserModal: React.FC<SourceBrowserModalProps> = ({
               className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-indigo-500 cursor-pointer"
             >
               <RefreshCw className="h-3.5 w-3.5" />
-              扫描当前目录入库
+              仅扫描当前目录
             </button>
             <button
               type="button"

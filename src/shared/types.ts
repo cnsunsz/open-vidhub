@@ -10,6 +10,7 @@ export interface GuangyaSourceConfig {
   refreshToken: string;
   deviceId: string;
   rootFolderId?: string;
+  rootFolderName?: string;
   useAllVideosMode?: boolean;
 }
 
@@ -19,6 +20,7 @@ export interface Pan123SourceConfig {
   accessToken?: string;
   expiredAt?: number;
   rootFolderId?: string;
+  rootFolderName?: string;
   /** 'download' uses /api/v1/file/download_info (recommended); 'direct_link' uses /api/v1/direct-link/url */
   linkMode?: 'download' | 'direct_link';
 }
@@ -38,6 +40,8 @@ export interface EmbySourceConfig {
   accessToken: string;
   serverName?: string;
   isJellyfin?: boolean;
+  rootLibraryId?: string;
+  rootLibraryName?: string;
 }
 
 export interface LocalSourceConfig {
@@ -314,6 +318,7 @@ export interface VidHubApi {
   updateSource: (id: string, patch: { name?: string; config?: SourceConfig }) => Promise<MediaSource>;
   deleteSource: (id: string) => Promise<void>;
   testSource: (input: { type: SourceType; config: SourceConfig }) => Promise<{ ok: boolean; message: string; serverName?: string }>;
+  browsePreview: (input: { type: SourceType; config: SourceConfig; folderIdOrPath?: string }) => Promise<RemoteEntry[]>;
   browseSource: (sourceId: string, folderIdOrPath?: string) => Promise<RemoteEntry[]>;
   scanSource: (sourceId: string, folderIdOrPath?: string) => Promise<{ added: number; updated: number; total: number }>;
 

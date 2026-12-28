@@ -675,6 +675,10 @@ export const App: React.FC = () => {
           source={browsingSource}
           onClose={() => setBrowsingSource(null)}
           onScanFolder={(srcId, folderId) => handleScanSource(srcId, folderId)}
+          onDefaultFolderChanged={() => {
+            showToast('已更新默认挂载目录，将自动同步配置到云端');
+            refreshAll();
+          }}
         />
       )}
 

@@ -58,7 +58,8 @@ export async function startGuangyaQrLogin(): Promise<GuangyaQrLoginSession> {
     ...buildHeaders(deviceId),
     'Content-Type': 'application/json',
     'x-client-id': GUANGYA_CLIENT_ID,
-    'x-sdk-version': '1.0.3',
+    'x-sdk-version': '9.1.2',
+    'x-client-version': 'guangyapan-drive/1.0.3',
     'x-protocol-version': '301',
   };
 
@@ -132,7 +133,8 @@ export async function pollGuangyaQrLogin(sessionId: string): Promise<GuangyaQrPo
     ...buildHeaders(session.deviceId),
     'Content-Type': 'application/json',
     'x-client-id': GUANGYA_CLIENT_ID,
-    'x-sdk-version': '1.0.3',
+    'x-sdk-version': '9.1.2',
+    'x-client-version': 'guangyapan-drive/1.0.3',
     'x-protocol-version': '301',
   };
 
@@ -162,8 +164,8 @@ export async function pollGuangyaQrLogin(sessionId: string): Promise<GuangyaQrPo
     }
 
     const err = String(data.error || '').toLowerCase();
-    if (err === 'authorization_pending' || err === 'slow_down') {
-      return { status: 'pending', message: '请使用光鸭 App 扫一扫确认登录' };
+    if (err === 'authorization_pending' || err === 'slow_down' || Number(data.error_code) === 4050) {
+      return { status: 'pending', message: '请使用光鸭 App 扫一扫并点击「确认登录」' };
     }
     if (err === 'access_denied') {
       activeQrSessions.delete(sessionId);
@@ -200,7 +202,8 @@ async function refreshAccessToken(
       ...buildHeaders(cfg.deviceId),
       'Content-Type': 'application/json',
       'x-client-id': GUANGYA_CLIENT_ID,
-      'x-sdk-version': '1.0.3',
+      'x-sdk-version': '9.1.2',
+      'x-client-version': 'guangyapan-drive/1.0.3',
       'x-protocol-version': '301',
       'x-action': '401',
     },

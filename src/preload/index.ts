@@ -7,6 +7,7 @@ const api: VidHubApi = {
   updateSource: (id, patch) => ipcRenderer.invoke('sources:update', id, patch),
   deleteSource: (id) => ipcRenderer.invoke('sources:delete', id),
   testSource: (input) => ipcRenderer.invoke('sources:test', input),
+  browsePreview: (input) => ipcRenderer.invoke('sources:browse-preview', input),
   browseSource: (sourceId, folderIdOrPath) => ipcRenderer.invoke('sources:browse', sourceId, folderIdOrPath),
   scanSource: (sourceId, folderIdOrPath) => ipcRenderer.invoke('sources:scan', sourceId, folderIdOrPath),
 

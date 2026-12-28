@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import type {
+  EmbySourceConfig,
   GuangyaSourceConfig,
   MediaItem,
   MediaSource,
@@ -59,11 +60,18 @@ export class LibraryScanner {
 
     try {
       if (source.type === 'emby') {
-        const entries = await embyProvider.listAllPlayableItems(source, rootFolderIdOrPath);
+        const embyCfg = source.config as EmbySourceConfig;
+        const targetParentId = rootFolderIdOrPath || embyCfg.rootLibraryId || undefined;
+        const entries = await embyProvider.listAllPlayableItems(source, targetParentId);
         for (const e of entries) {
           discovered.push(this.buildMediaItem(source, e, '/'));
         }
-      } else if (source.type === 'guangya' && !rootFolderIdOrPath && (source.config as GuangyaSourceConfig).useAllVideosMode !== false) {
+      } else if (
+        source.type === 'guangya' &&
+        !rootFolderIdOrPath &&
+        !(source.config as GuangyaSourceConfig).rootFolderId &&
+        (source.config as GuangyaSourceConfig).useAllVideosMode !== false
+      ) {
         const provider = getProvider('guangya');
         const entries = await provider.listDirectory(source, '*', { onSourceConfigUpdated });
         for (const e of entries) {
