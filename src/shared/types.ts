@@ -159,6 +159,62 @@ export interface PlaybackSession {
   posterUrl?: string;
 }
 
+export type MpvHdrMode = 'auto' | 'hdr-passthrough' | 'sdr-tonemap';
+export type MpvHwdecMode = 'auto-safe' | 'auto-copy' | 'd3d11va' | 'nvdec' | 'no';
+export type MpvVoMode = 'gpu-next' | 'gpu';
+export type MpvDisplayMode = 'embedded' | 'external';
+
+export interface MpvTrackInfo {
+  id: number;
+  type: 'audio' | 'sub' | 'video';
+  title?: string;
+  lang?: string;
+  codec?: string;
+  selected: boolean;
+  external?: boolean;
+}
+
+export interface MpvLiveState {
+  active: boolean;
+  embedded: boolean;
+  mediaId?: string;
+  title?: string;
+  subtitle?: string;
+  directUrl?: string;
+  paused: boolean;
+  buffering: boolean;
+  cachePercent?: number;
+  timePos: number;
+  duration: number;
+  volume: number;
+  muted: boolean;
+  speed: number;
+  tracks: MpvTrackInfo[];
+  videoWidth?: number;
+  videoHeight?: number;
+  videoCodec?: string;
+  hwdecCurrent?: string;
+  hdrTag?: string;
+  error?: string;
+}
+
+export interface ViewportBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export type MpvControlCommand =
+  | { type: 'toggle-pause' }
+  | { type: 'set-pause'; value: boolean }
+  | { type: 'seek'; seconds: number; relative?: boolean }
+  | { type: 'set-volume'; value: number }
+  | { type: 'set-mute'; value: boolean }
+  | { type: 'set-speed'; value: number }
+  | { type: 'set-audio-track'; id: number | 'no' }
+  | { type: 'set-sub-track'; id: number | 'no' };
+
 export interface AppSettings {
   posterPriority: PosterProviderName[];
   tmdbApiKey: string;
@@ -169,7 +225,11 @@ export interface AppSettings {
   enableNfo: boolean;
   enableCloudThumbnails: boolean;
   mpvPath: string;
-  preferredPlayer: 'builtin' | 'mpv';
+  preferredPlayer: 'auto' | 'builtin' | 'mpv';
+  mpvDisplayMode: MpvDisplayMode;
+  mpvVo: MpvVoMode;
+  mpvHwdec: MpvHwdecMode;
+  mpvHdrMode: MpvHdrMode;
   autoScrapeOnScan: boolean;
 }
 
@@ -252,7 +312,15 @@ export interface VidHubApi {
   preparePlayback: (mediaId: string) => Promise<PlaybackSession>;
   getDirectLink: (mediaId: string) => Promise<{ url: string; headers?: Record<string, string>; isLocal?: boolean }>;
   launchMpv: (mediaId: string) => Promise<{ ok: boolean; message: string }>;
-  detectMpv: () => Promise<{ found: boolean; path?: string; version?: string }>;
+  mpvStartEmbedded: (
+    mediaId: string,
+    bounds: ViewportBounds,
+  ) => Promise<{ ok: boolean; embedded: boolean; message: string }>;
+  mpvSetBounds: (bounds: ViewportBounds) => Promise<void>;
+  mpvCommand: (cmd: MpvControlCommand) => Promise<void>;
+  mpvStop: () => Promise<void>;
+  mpvPopOutExternal: () => Promise<{ ok: boolean; message: string }>;
+  detectMpv: () => Promise<{ found: boolean; path?: string; version?: string; supportsEmbedded?: boolean }>;
   updateProgress: (mediaId: string, positionSec: number, durationSec: number) => Promise<WatchProgress>;
 
   // Settings
@@ -262,4 +330,5 @@ export interface VidHubApi {
 
   // Events
   onScanProgress: (cb: (event: ScanProgressEvent) => void) => () => void;
+  onMpvState: (cb: (state: MpvLiveState) => void) => () => void;
 }

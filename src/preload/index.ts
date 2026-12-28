@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { ScanProgressEvent, VidHubApi } from '../shared/types';
+import type { MpvLiveState, ScanProgressEvent, VidHubApi } from '../shared/types';
 
 const api: VidHubApi = {
   listSources: () => ipcRenderer.invoke('sources:list'),
@@ -28,6 +28,11 @@ const api: VidHubApi = {
   preparePlayback: (mediaId) => ipcRenderer.invoke('playback:prepare', mediaId),
   getDirectLink: (mediaId) => ipcRenderer.invoke('playback:direct-link', mediaId),
   launchMpv: (mediaId) => ipcRenderer.invoke('playback:launch-mpv', mediaId),
+  mpvStartEmbedded: (mediaId, bounds) => ipcRenderer.invoke('playback:mpv-start-embedded', mediaId, bounds),
+  mpvSetBounds: (bounds) => ipcRenderer.invoke('playback:mpv-set-bounds', bounds),
+  mpvCommand: (cmd) => ipcRenderer.invoke('playback:mpv-command', cmd),
+  mpvStop: () => ipcRenderer.invoke('playback:mpv-stop'),
+  mpvPopOutExternal: () => ipcRenderer.invoke('playback:mpv-popout'),
   detectMpv: () => ipcRenderer.invoke('playback:detect-mpv'),
   updateProgress: (mediaId, positionSec, durationSec) =>
     ipcRenderer.invoke('playback:progress', mediaId, positionSec, durationSec),
@@ -41,6 +46,13 @@ const api: VidHubApi = {
     ipcRenderer.on('scan:progress', listener);
     return () => {
       ipcRenderer.removeListener('scan:progress', listener);
+    };
+  },
+  onMpvState: (cb: (state: MpvLiveState) => void) => {
+    const listener = (_ev: Electron.IpcRendererEvent, data: MpvLiveState) => cb(data);
+    ipcRenderer.on('mpv:state', listener);
+    return () => {
+      ipcRenderer.removeListener('mpv:state', listener);
     };
   },
 };

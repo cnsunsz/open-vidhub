@@ -21,7 +21,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   enableNfo: true,
   enableCloudThumbnails: true,
   mpvPath: '',
-  preferredPlayer: 'builtin',
+  preferredPlayer: 'auto',
+  mpvDisplayMode: 'embedded',
+  mpvVo: 'gpu-next',
+  mpvHwdec: 'auto-safe',
+  mpvHdrMode: 'auto',
   autoScrapeOnScan: true,
 };
 

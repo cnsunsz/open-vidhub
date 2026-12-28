@@ -2,6 +2,7 @@ import http from 'node:http';
 import { describe, expect, it } from 'vitest';
 import { parseMediaFilename } from '../src/main/metadata/filename-parser';
 import { parseNfoXml } from '../src/main/metadata/nfo-parser';
+import { buildMpvArgs } from '../src/main/mpv-launcher';
 import { parsePropfindXml } from '../src/main/providers/webdav';
 import { resolveFinalRedirectUrl } from '../src/main/stream-proxy';
 import { convertAssToVtt, convertSrtToVtt } from '../src/shared/video-utils';
@@ -150,5 +151,46 @@ describe('resolveFinalRedirectUrl (302 CDN direct-link resolution)', () => {
       await new Promise<void>((r) => originServer.close(() => r()));
       await new Promise<void>((r) => cdnServer.close(() => r()));
     }
+  });
+});
+
+describe('buildMpvArgs (high-decode & embedded compatibility)', () => {
+  it('builds gpu-next + Dolby Vision / HDR auto tone-mapping + embedded wid args', () => {
+    const args = buildMpvArgs({
+      streamUrl: 'https://cdn.example.com/4k-dv.mkv',
+      ipcPath: '\\\\.\\pipe\\test-mpv',
+      title: '测试 4K 杜比视界',
+      resumePositionSec: 120,
+      subtitles: [{ id: '1', label: 'zh.ass', format: 'ass', url: 'http://127.0.0.1:9999/sub.vtt' }],
+      headers: { 'User-Agent': 'CustomUA/1.0', Referer: 'https://cdn.example.com/' },
+      settings: { mpvVo: 'gpu-next', mpvHwdec: 'auto-safe', mpvHdrMode: 'auto' },
+      wid: '123456',
+    });
+
+    expect(args).toContain('--vo=gpu-next');
+    expect(args).toContain('--hwdec=auto-safe');
+    expect(args).toContain('--tone-mapping=bt.2446a');
+    expect(args).toContain('--wid=123456');
+    expect(args).toContain('--osc=no');
+    expect(args).toContain('--start=120');
+    expect(args).toContain('--user-agent=CustomUA/1.0');
+    expect(args).toContain('--http-header-fields=Referer: https://cdn.example.com/');
+    expect(args[args.length - 1]).toBe('https://cdn.example.com/4k-dv.mkv');
+  });
+
+  it('supports gpu fallback override for older GPUs', () => {
+    const args = buildMpvArgs({
+      streamUrl: 'D:\\Movies\\test.mkv',
+      ipcPath: '\\\\.\\pipe\\test-mpv',
+      title: 'Fallback',
+      resumePositionSec: 0,
+      subtitles: [],
+      settings: { mpvVo: 'gpu-next', mpvHwdec: 'auto-copy', mpvHdrMode: 'sdr-tonemap' },
+      voOverride: 'gpu',
+    });
+
+    expect(args).toContain('--vo=gpu');
+    expect(args).toContain('--target-colorspace-hint=no');
+    expect(args).toContain('--gamut-mapping-mode=perceptual');
   });
 });

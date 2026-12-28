@@ -7,13 +7,16 @@ import type {
   MediaSource,
   MediaType,
   MetadataSearchCandidate,
+  MpvControlCommand,
   PlaybackSession,
   SourceConfig,
   SourceType,
   SubtitleTrack,
+  ViewportBounds,
   WatchProgress,
 } from '../shared/types';
 import { candidateToMetadata, MetadataManager } from './metadata/metadata-manager';
+import { EmbeddedMpvManager } from './mpv-embedded';
 import { detectMpvBinary, launchMpvPlayer } from './mpv-launcher';
 import { getProvider } from './providers';
 import { authenticateEmby } from './providers/emby';
@@ -27,6 +30,7 @@ let store: AppStore;
 let proxyServer: StreamProxyServer;
 let metadataManager: MetadataManager;
 let scanner: LibraryScanner;
+let embeddedMpv: EmbeddedMpvManager;
 
 const isDev = Boolean(process.env.VITE_DEV_SERVER_URL) || !app.isPackaged;
 
@@ -373,7 +377,8 @@ function registerIpcHandlers(): void {
   ipcMain.handle('playback:detect-mpv', () => detectMpvBinary(store.getSettings().mpvPath));
 
   ipcMain.handle('playback:launch-mpv', async (_ev, mediaId: string) => {
-    const detected = await detectMpvBinary(store.getSettings().mpvPath);
+    const settings = store.getSettings();
+    const detected = await detectMpvBinary(settings.mpvPath);
     if (!detected.found || !detected.path) {
       return {
         ok: false,
@@ -391,6 +396,7 @@ function registerIpcHandlers(): void {
       title: session.subtitle ? `${session.title} - ${session.subtitle}` : session.title,
       resumePositionSec: session.resumePositionSec,
       subtitles: session.subtitles,
+      settings,
       onProgress: (pos, dur) => {
         saveAndSyncProgress(mediaId, pos, dur).catch(() => {});
       },
@@ -402,6 +408,26 @@ function registerIpcHandlers(): void {
         : `已调用 mpv 播放 ${session.title}`,
     };
   });
+
+  ipcMain.handle(
+    'playback:mpv-start-embedded',
+    async (_ev, mediaId: string, bounds: ViewportBounds) => {
+      const session = await preparePlaybackSession(mediaId);
+      return embeddedMpv.start(session, bounds, store.getSettings());
+    },
+  );
+
+  ipcMain.handle('playback:mpv-set-bounds', (_ev, bounds: ViewportBounds) => {
+    embeddedMpv.setViewportBounds(bounds);
+  });
+
+  ipcMain.handle('playback:mpv-command', (_ev, cmd: MpvControlCommand) => {
+    embeddedMpv.sendCommand(cmd);
+  });
+
+  ipcMain.handle('playback:mpv-stop', () => embeddedMpv.stop());
+
+  ipcMain.handle('playback:mpv-popout', () => embeddedMpv.popOutExternal());
 
   ipcMain.handle(
     'playback:progress',
@@ -427,6 +453,15 @@ app.whenReady().then(async () => {
   scanner = new LibraryScanner(store, metadataManager, (ev) => {
     mainWindow?.webContents.send('scan:progress', ev);
   });
+  embeddedMpv = new EmbeddedMpvManager(
+    () => mainWindow,
+    (mpvState) => {
+      mainWindow?.webContents.send('mpv:state', mpvState);
+    },
+    (mediaId, pos, dur) => {
+      saveAndSyncProgress(mediaId, pos, dur).catch(() => {});
+    },
+  );
 
   registerIpcHandlers();
   await createWindow();
@@ -445,5 +480,6 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', () => {
+  embeddedMpv?.stop().catch(() => {});
   proxyServer?.stop().catch(() => {});
 });

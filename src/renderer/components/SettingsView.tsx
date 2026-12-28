@@ -21,7 +21,12 @@ const PROVIDER_LABELS: Record<PosterProviderName, { name: string; desc: string }
 
 export const SettingsView: React.FC = () => {
   const [settings, setSettings] = useState<AppSettings | null>(null);
-  const [mpvStatus, setMpvStatus] = useState<{ found: boolean; path?: string; version?: string } | null>(null);
+  const [mpvStatus, setMpvStatus] = useState<{
+    found: boolean;
+    path?: string;
+    version?: string;
+    supportsEmbedded?: boolean;
+  } | null>(null);
   const [savedHint, setSavedHint] = useState<string | null>(null);
 
   useEffect(() => {
@@ -210,42 +215,109 @@ export const SettingsView: React.FC = () => {
         </div>
       </section>
 
-      {/* Player Engine & mpv */}
+      {/* Player Engine & mpv High-Decode Settings */}
       <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 space-y-4">
         <div className="flex items-center gap-2">
           <Tv2 className="h-5 w-5 text-indigo-400" />
-          <h2 className="text-base font-semibold text-white">播放内核与 mpv 配置</h2>
+          <h2 className="text-base font-semibold text-white">高解码播放内核与 mpv 调优</h2>
         </div>
 
-        <div className="flex gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <button
             type="button"
-            onClick={() => updateField('preferredPlayer', 'builtin')}
-            className={`flex-1 rounded-xl border p-3.5 text-left cursor-pointer ${
-              settings.preferredPlayer === 'builtin'
+            onClick={() => updateField('preferredPlayer', 'auto')}
+            className={`rounded-xl border p-3.5 text-left cursor-pointer ${
+              settings.preferredPlayer === 'auto'
                 ? 'border-indigo-500 bg-indigo-500/15'
                 : 'border-white/10 bg-black/25'
             }`}
           >
-            <p className="text-sm font-medium text-white">内置播放器（默认）</p>
-            <p className="mt-1 text-xs text-zinc-400">开箱即用，支持 MP4/WebM/HLS 及外挂字幕</p>
+            <p className="text-sm font-medium text-white">智能兼容（推荐）</p>
+            <p className="mt-1 text-xs text-zinc-400">检测到 mpv 自动启用高解码，未安装则自动回退内置播放器</p>
           </button>
           <button
             type="button"
             onClick={() => updateField('preferredPlayer', 'mpv')}
-            className={`flex-1 rounded-xl border p-3.5 text-left cursor-pointer ${
+            className={`rounded-xl border p-3.5 text-left cursor-pointer ${
               settings.preferredPlayer === 'mpv'
                 ? 'border-indigo-500 bg-indigo-500/15'
                 : 'border-white/10 bg-black/25'
             }`}
           >
-            <p className="text-sm font-medium text-white">mpv 高阶内核（推荐 4K/MKV/杜比）</p>
-            <p className="mt-1 text-xs text-zinc-400">全格式硬件解码、ASS 特效字幕、IPC 进度实时同步</p>
+            <p className="text-sm font-medium text-white">mpv 满血高解码</p>
+            <p className="mt-1 text-xs text-zinc-400">4K HDR / 杜比视界 / MKV / DTS / ASS 全通吃</p>
+          </button>
+          <button
+            type="button"
+            onClick={() => updateField('preferredPlayer', 'builtin')}
+            className={`rounded-xl border p-3.5 text-left cursor-pointer ${
+              settings.preferredPlayer === 'builtin'
+                ? 'border-indigo-500 bg-indigo-500/15'
+                : 'border-white/10 bg-black/25'
+            }`}
+          >
+            <p className="text-sm font-medium text-white">内置播放器</p>
+            <p className="mt-1 text-xs text-zinc-400">轻量 HTML5 + HLS，适合标准 MP4 / WebM</p>
           </button>
         </div>
 
+        {/* High-decode parameters */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+          <div>
+            <label className="mb-1 block text-xs text-zinc-400">mpv 窗口模式</label>
+            <select
+              value={settings.mpvDisplayMode}
+              onChange={(e) => updateField('mpvDisplayMode', e.target.value as AppSettings['mpvDisplayMode'])}
+              className="w-full rounded-xl border border-white/10 bg-[#0d1018] px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+            >
+              <option value="embedded">应用内一体化嵌入（Windows/X11，macOS 自动回退独立窗口）</option>
+              <option value="external">弹出独立 mpv 窗口</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs text-zinc-400">HDR / 杜比视界色彩策略</label>
+            <select
+              value={settings.mpvHdrMode}
+              onChange={(e) => updateField('mpvHdrMode', e.target.value as AppSettings['mpvHdrMode'])}
+              className="w-full rounded-xl border border-white/10 bg-[#0d1018] px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+            >
+              <option value="auto">智能自适应（HDR 屏自动直通，SDR 屏 BT.2446a 色调映射防偏色）</option>
+              <option value="hdr-passthrough">强制 HDR 元数据直通（需开启系统 HDR）</option>
+              <option value="sdr-tonemap">强制 SDR 高对比色调映射（杜比视界不发紫）</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs text-zinc-400">硬件解码模式（hwdec）</label>
+            <select
+              value={settings.mpvHwdec}
+              onChange={(e) => updateField('mpvHwdec', e.target.value as AppSettings['mpvHwdec'])}
+              className="w-full rounded-xl border border-white/10 bg-[#0d1018] px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+            >
+              <option value="auto-safe">auto-safe（推荐，稳定兼容所有显卡）</option>
+              <option value="auto-copy">auto-copy（高兼容硬解，适合复杂滤镜）</option>
+              <option value="d3d11va">d3d11va（Windows 原生硬解）</option>
+              <option value="nvdec">nvdec（NVIDIA 独立显卡专用）</option>
+              <option value="no">关闭硬解（纯 CPU 软解兜底）</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs text-zinc-400">视频渲染后端（vo）</label>
+            <select
+              value={settings.mpvVo}
+              onChange={(e) => updateField('mpvVo', e.target.value as AppSettings['mpvVo'])}
+              className="w-full rounded-xl border border-white/10 bg-[#0d1018] px-3 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+            >
+              <option value="gpu-next">gpu-next（推荐：杜比视界/libplacebo，老显卡失败自动回退 gpu）</option>
+              <option value="gpu">gpu（经典高兼容模式）</option>
+            </select>
+          </div>
+        </div>
+
         <div>
-          <label className="mb-1 block text-xs text-zinc-400">mpv 可执行文件路径（留空则自动探测系统 PATH）</label>
+          <label className="mb-1 block text-xs text-zinc-400">mpv 可执行文件路径（留空则自动探测系统 PATH 与常用目录）</label>
           <div className="flex gap-2">
             <input
               value={settings.mpvPath}
@@ -268,8 +340,8 @@ export const SettingsView: React.FC = () => {
           {mpvStatus && (
             <p className={`mt-2 text-xs ${mpvStatus.found ? 'text-emerald-400' : 'text-amber-300'}`}>
               {mpvStatus.found
-                ? `已检测到 mpv：${mpvStatus.path} (${mpvStatus.version})`
-                : '当前系统未检测到 mpv。可通过 winget install mpv 或 scoop install mpv 安装，随后点保存即可启用。'}
+                ? `已检测到 mpv：${mpvStatus.path} (${mpvStatus.version})${mpvStatus.supportsEmbedded ? ' · 支持应用内无缝嵌入' : ' · 当前平台将使用独立窗口模式'}`
+                : '当前系统未检测到 mpv。可通过 winget install mpv 或 scoop install mpv 安装，随后点保存即可启用满血高解码。'}
             </p>
           )}
         </div>

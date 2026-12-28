@@ -27,6 +27,7 @@ import type {
   WatchProgress,
 } from '../shared/types';
 import { AddSourceModal } from './components/AddSourceModal';
+import { EmbeddedMpvModal } from './components/EmbeddedMpvModal';
 import { MediaDetailModal } from './components/MediaDetailModal';
 import { PosterCard } from './components/PosterCard';
 import { SettingsView } from './components/SettingsView';
@@ -96,6 +97,8 @@ export const App: React.FC = () => {
   const [browsingSource, setBrowsingSource] = useState<MediaSource | null>(null);
   const [selectedGroupKey, setSelectedGroupKey] = useState<string | null>(null);
   const [activePlayback, setActivePlayback] = useState<PlaybackSession | null>(null);
+  const [activeEmbeddedItem, setActiveEmbeddedItem] = useState<MediaItem | null>(null);
+  const [mpvAvailable, setMpvAvailable] = useState<boolean>(false);
   const [scanStatus, setScanStatus] = useState<ScanProgressEvent | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -105,15 +108,17 @@ export const App: React.FC = () => {
   }, []);
 
   const refreshAll = useCallback(async () => {
-    const [srcList, lib, cfg] = await Promise.all([
+    const [srcList, lib, cfg, mpvInfo] = await Promise.all([
       window.vidhub.listSources(),
       window.vidhub.getLibrary(),
       window.vidhub.getSettings(),
+      window.vidhub.detectMpv(),
     ]);
     setSources(srcList);
     setItems(lib.items);
     setProgressMap(lib.progress);
     setSettings(cfg);
+    setMpvAvailable(mpvInfo.found);
   }, []);
 
   useEffect(() => {
@@ -179,25 +184,30 @@ export const App: React.FC = () => {
 
   const playMpv = useCallback(
     async (item: MediaItem) => {
-      try {
-        const res = await window.vidhub.launchMpv(item.id);
-        showToast(res.message);
-      } catch (err) {
-        showToast(`启动 mpv 失败：${err instanceof Error ? err.message : String(err)}`);
+      if (settings?.mpvDisplayMode === 'external') {
+        try {
+          const res = await window.vidhub.launchMpv(item.id);
+          showToast(res.message);
+        } catch (err) {
+          showToast(`启动 mpv 失败：${err instanceof Error ? err.message : String(err)}`);
+        }
+        return;
       }
+      setActiveEmbeddedItem(item);
     },
-    [showToast],
+    [settings, showToast],
   );
 
   const playPreferred = useCallback(
     (item: MediaItem) => {
-      if (settings?.preferredPlayer === 'mpv') {
+      const mode = settings?.preferredPlayer || 'auto';
+      if (mode === 'mpv' || (mode === 'auto' && mpvAvailable)) {
         playMpv(item);
       } else {
         playBuiltin(item);
       }
     },
-    [settings, playMpv, playBuiltin],
+    [settings, mpvAvailable, playMpv, playBuiltin],
   );
 
   const handleScanSource = async (sourceId: string, folderIdOrPath?: string) => {
@@ -670,13 +680,33 @@ export const App: React.FC = () => {
           onClose={() => setSelectedGroupKey(null)}
           onPlayBuiltin={(item) => {
             setSelectedGroupKey(null);
-            playBuiltin(item);
+            playPreferred(item);
           }}
           onPlayMpv={(item) => {
+            setSelectedGroupKey(null);
             playMpv(item);
           }}
           onItemUpdated={() => {
             refreshAll();
+          }}
+        />
+      )}
+
+      {activeEmbeddedItem && (
+        <EmbeddedMpvModal
+          item={activeEmbeddedItem}
+          onClose={() => {
+            setActiveEmbeddedItem(null);
+            refreshAll();
+          }}
+          onFallbackBuiltin={(item) => {
+            setActiveEmbeddedItem(null);
+            showToast('未检测到 mpv 或内嵌模式不可用，已自动切换至内置播放器');
+            playBuiltin(item);
+          }}
+          onPoppedOut={(msg) => {
+            setActiveEmbeddedItem(null);
+            showToast(msg);
           }}
         />
       )}
@@ -689,10 +719,11 @@ export const App: React.FC = () => {
             refreshAll();
           }}
           onSwitchToMpv={async () => {
-            const mediaId = activePlayback.mediaId;
+            const targetItem = items.find((i) => i.id === activePlayback.mediaId);
             setActivePlayback(null);
-            const res = await window.vidhub.launchMpv(mediaId);
-            showToast(res.message);
+            if (targetItem) {
+              playMpv(targetItem);
+            }
           }}
           onProgressUpdated={() => {
             window.vidhub.getLibrary().then((lib) => setProgressMap(lib.progress)).catch(() => {});
